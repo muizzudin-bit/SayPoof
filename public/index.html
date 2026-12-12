@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F0EEEA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2C231F" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<title>SayPoof</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<svg class="sprite" width="0" height="0" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 64 64"><path d="M22 30V20a10 10 0 0 1 20 0v10" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="38" r="18" fill="currentColor" stroke="none"/><path d="M17 46l-4 12 11-6z" fill="currentColor" stroke="none"/><circle class="logo-hole" cx="32" cy="35" r="4.5" stroke="none"/><path class="logo-hole" d="M29.5 37h5l1.5 9h-8z" stroke="none"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-noid" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/><path d="M3 3l18 18"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4"/><path d="M12 17.5v.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></symbol>
+</svg>
+
+<main id="app">
+
+<!-- HOME -->
+<section id="view-home" class="view" hidden>
+  <div class="page home-page">
+   <div class="home-main">
+    <div class="brand">
+      <svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg>
+      <div class="brand-text">
+        <span class="wordmark">SayP<span class="poof">oo</span>f</span>
+        <span class="tagline">Secure chat · Disappearing messages</span>
+      </div>
+    </div>
+    <div class="hero">
+      <h1>Share messages and files. No number. No account.</h1>
+      <p class="muted">Create a room, set a password, share the link. Anyone with the password can join, read and download.</p>
+    </div>
+    <div class="stack">
+      <a href="/new" data-nav class="btn primary">Create a new room</a>
+      <button type="button" class="btn secondary" id="home-join-toggle">I have a room link</button>
+      <form id="home-join" class="stack" hidden>
+        <label for="home-join-input" class="label">Paste the room link or code</label>
+        <div class="row">
+          <input id="home-join-input" class="input" autocomplete="off" spellcheck="false" placeholder="https://…/r/AbC123xYz9">
+          <button class="btn secondary small" type="submit">Go</button>
+        </div>
+        <p class="error" id="home-join-error" hidden></p>
+      </form>
+    </div>
+   </div>
+   <div class="home-side">
+    <div class="features">
+      <div class="feature"><svg class="ic"><use href="#i-noid"/></svg><span>No account or number</span></div>
+      <div class="feature"><svg class="ic"><use href="#i-lock"/></svg><span>Encrypted in your browser</span></div>
+      <div class="feature"><svg class="ic"><use href="#i-clock"/></svg><span>Auto-deletes on a timer</span></div>
+    </div>
+    <div class="notice warn">
+      <svg class="ic"><use href="#i-warn"/></svg>
+      <p>On a lab or public computer? Use incognito mode and clear your Downloads folder when you are done.</p>
+    </div>
+   </div>
+  </div>
+</section>
+
+<!-- CREATE -->
+<section id="view-create" class="view" hidden>
+  <form class="page" id="create-form" autocomplete="off">
+    <div class="topbar">
+      <a href="/" data-nav class="icon-btn" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></a>
+      <h1 class="title">Create room</h1>
+    </div>
+
+    <div class="field" id="code-field" hidden>
+      <label for="c-code" class="label">Access code</label>
+      <input id="c-code" class="input" type="password" autocomplete="off">
+      <span class="hint">Only people with the access code can create rooms on this site.</span>
+    </div>
+
+    <div class="field">
+      <label for="c-name" class="label">Room name (optional)</label>
+      <input id="c-name" class="input" maxlength="60" placeholder="Lab work">
+    </div>
+
+    <div class="field">
+      <label for="c-pw" class="label">Room password</label>
+      <div class="row">
+        <input id="c-pw" class="input mono accent-border" spellcheck="false" autocapitalize="off" minlength="10" maxlength="128">
+        <button type="button" class="btn secondary small" id="c-gen"><svg class="ic sm"><use href="#i-refresh"/></svg>Generate</button>
+      </div>
+      <div class="meter"><div class="meter-track"><div class="meter-fill" id="c-meter"></div></div><span id="c-meter-label">Strong</span></div>
+    </div>
+
+    <fieldset class="field">
+      <legend class="label">Room deletes itself after</legend>
+      <div class="pills">
+        <label class="pill"><input type="radio" name="ttl" value="1h"><span>1 hour</span></label>
+        <label class="pill"><input type="radio" name="ttl" value="24h" checked><span>24 hours</span></label>
+        <label class="pill"><input type="radio" name="ttl" value="7d"><span>7 days</span></label>
+      </div>
+    </fieldset>
+
+    <div class="card">
+      <p class="hint">Send the link and password separately. For example, the link by email and the password in person.</p>
+      <p class="hint">Max file size: <strong id="c-max">100 MB</strong>. Everything is wiped when the timer ends.</p>
+    </div>
+
+    <p class="error" id="c-error" hidden></p>
+    <button class="btn primary push" type="submit" id="c-submit">Create and enter room</button>
+  </form>
+</section>
+
+<!-- JOIN -->
+<section id="view-join" class="view" hidden>
+  <form class="page" id="join-form" autocomplete="off">
+    <a href="/" data-nav class="icon-btn" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></a>
+    <div class="join-head">
+      <div class="lock-big"><svg class="ic lg"><use href="#i-lock"/></svg></div>
+      <span class="muted small">You have been invited to a room</span>
+      <h1 class="title big">Locked room</h1>
+      <span class="muted small" id="j-expiry">Checking room…</span>
+    </div>
+
+    <div class="field">
+      <label for="j-pw" class="label">Enter room password</label>
+      <div class="pw-wrap">
+        <input id="j-pw" class="input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128">
+        <button type="button" class="icon-btn ghost" id="j-show" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="j-nick" class="label">Display name in room</label>
+      <input id="j-nick" class="input" maxlength="24">
+      <span class="hint">Random name. Change it if you like, no real name needed.</span>
+    </div>
+
+    <p class="error" id="j-error" hidden></p>
+    <button class="btn primary" type="submit" id="j-submit">Open room</button>
+
+    <p class="hint center push">Your password is never sent to the server. It unlocks the messages inside your browser only. Limit of 5 wrong attempts every 10 minutes.</p>
+  </form>
+</section>
+
+<!-- ROOM -->
+<section id="view-room" class="view room" hidden>
+  <aside class="room-side" aria-label="Room details">
+    <div class="brand small-brand">
+      <svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span class="wordmark">SayP<span class="poof">oo</span>f</span>
+    </div>
+    <div class="side-card">
+      <span class="label">Room</span>
+      <span class="side-name" id="s-name">Room</span>
+      <span class="muted small" id="s-sub"></span>
+    </div>
+    <div class="side-card">
+      <span class="label">Invite link</span>
+      <div class="row">
+        <code id="s-link"></code>
+        <button type="button" class="icon-btn" id="s-copy" aria-label="Copy link"><svg class="ic"><use href="#i-copy"/></svg></button>
+      </div>
+      <p class="hint">Tell your friends the password separately.</p>
+    </div>
+    <div class="side-card grow">
+      <span class="label">Files in this room <span id="s-count"></span></span>
+      <ul class="side-files" id="s-files"></ul>
+      <p class="hint" id="s-empty">No files yet. Drag files into the chat to send them.</p>
+    </div>
+    <div class="side-actions">
+      <button type="button" class="btn secondary" id="s-leave"><svg class="ic sm"><use href="#i-out"/></svg>Leave room</button>
+      <button type="button" class="btn danger-btn" id="s-delete"><svg class="ic sm"><use href="#i-trash"/></svg>Delete room now</button>
+    </div>
+  </aside>
+  <div class="room-main">
+  <header class="room-bar">
+    <button type="button" class="icon-btn ghost" id="r-leave-top" aria-label="Leave room"><svg class="ic"><use href="#i-back"/></svg></button>
+    <div class="room-title">
+      <span id="r-name">Room</span>
+      <span class="muted small" id="r-sub"></span>
+    </div>
+    <button type="button" class="icon-btn ghost" id="r-menu-btn" aria-label="Room options" aria-expanded="false"><svg class="ic"><use href="#i-more"/></svg></button>
+    <div class="menu" id="r-menu" hidden>
+      <button type="button" id="r-share-btn"><svg class="ic sm"><use href="#i-share"/></svg>Share link</button>
+      <button type="button" id="r-leave"><svg class="ic sm"><use href="#i-out"/></svg>Leave room</button>
+      <button type="button" class="danger" id="r-delete"><svg class="ic sm"><use href="#i-trash"/></svg>Delete room now</button>
+    </div>
+  </header>
+
+  <div class="share" id="r-share" hidden>
+    <div class="row">
+      <code id="r-link"></code>
+      <button type="button" class="icon-btn" id="r-copy" aria-label="Copy link"><svg class="ic"><use href="#i-copy"/></svg></button>
+      <button type="button" class="icon-btn ghost" id="r-share-close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <p class="hint">Send this link to your friends. Tell them the password separately.</p>
+  </div>
+
+  <div class="messages" id="r-msgs" aria-live="polite">
+    <div class="pill-note"><svg class="ic xs"><use href="#i-lock"/></svg>Messages and files are encrypted. The server cannot read them.</div>
+  </div>
+
+  <div class="drop" id="r-drop" hidden>Drop files to send</div>
+
+  <form class="composer" id="r-form" autocomplete="off">
+    <button type="button" class="icon-btn" id="r-img-btn" aria-label="Send image"><svg class="ic"><use href="#i-image"/></svg></button>
+    <button type="button" class="icon-btn" id="r-file-btn" aria-label="Attach file"><svg class="ic"><use href="#i-clip"/></svg></button>
+    <input type="file" id="r-img" accept="image/*" multiple hidden>
+    <input type="file" id="r-file" multiple hidden>
+    <label for="r-text" class="sr-only">Write a message</label>
+    <input id="r-text" class="input round" placeholder="Write a message..." maxlength="4000" enterkeyhint="send">
+    <button type="submit" class="icon-btn send" aria-label="Send"><svg class="ic"><use href="#i-send"/></svg></button>
+  </form>
+  </div>
+</section>
+
+<!-- GONE -->
+<section id="view-gone" class="view" hidden>
+  <div class="page center-page">
+    <div class="lock-big"><svg class="ic lg"><use href="#i-clock"/></svg></div>
+    <h1 class="title big">This room is gone</h1>
+    <p class="muted">It expired or was deleted. Its messages and files have been wiped.</p>
+    <a href="/" data-nav class="btn primary">Back to home</a>
+  </div>
+</section>
+
+</main>
+
+<div class="lightbox" id="lightbox" hidden>
+  <div class="lb-bar">
+    <span id="lb-name"></span>
+    <button type="button" class="icon-btn" id="lb-down" aria-label="Download image"><svg class="ic"><use href="#i-down"/></svg></button>
+    <button type="button" class="icon-btn" id="lb-close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <img id="lb-img" alt="">
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>
