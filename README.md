@@ -8,11 +8,20 @@ Password-protected, self-destructing rooms for sending messages, images and file
 
 Runs entirely on Cloudflare: Workers (site + API), Durable Objects (one per room) and R2 (encrypted files).
 
+## Opening a room
+
+There are no room links. Go to the site, type the room password, and SayPoof finds the room. The browser turns the password into three things with PBKDF2 (600,000 rounds, SHA-256, a fixed site salt): the room ID, an AES-256-GCM key, and an access token. Only the room ID and a hash of the token ever reach the server.
+
+Because the password alone finds the room:
+
+- Room passwords must be at least 16 characters. The Generate button makes ones like `cinder-tamarind-8121-moose`.
+- Two rooms cannot share a password. Creating a room with a password that is already in use is refused.
+- Each IP gets 10 wrong passwords every 10 minutes on the home page.
+
 ## How privacy works
 
-- The password never leaves the browser. PBKDF2 (600,000 rounds, SHA-256) turns it into two secrets: an AES-256-GCM key that encrypts every message, image and file, and an access token.
+- The password never leaves the browser. The AES key derived from it encrypts every message, image and file.
 - The server stores only a SHA-256 hash of the access token, the encrypted data, and file sizes. It cannot read messages, file names or file contents, even if your Cloudflare account were opened.
-- 5 wrong password attempts from one IP locks that IP out of the room for 10 minutes.
 - Nothing is kept in the browser's storage. Reloading the page asks for the password again.
 
 ## Live updates

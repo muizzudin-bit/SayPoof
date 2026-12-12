@@ -50,20 +50,21 @@
     </div>
     <div class="hero">
       <h1>Share messages and files. No number. No account.</h1>
-      <p class="muted">Create a room, set a password, share the link. Anyone with the password can join, read and download.</p>
+      <p class="muted">Type a room password to open it, or create a new room. Anyone who knows the password can join, read and download.</p>
     </div>
-    <div class="stack">
-      <a href="/new" data-nav class="btn primary">Create a new room</a>
-      <button type="button" class="btn secondary" id="home-join-toggle">I have a room link</button>
-      <form id="home-join" class="stack" hidden>
-        <label for="home-join-input" class="label">Paste the room link or code</label>
-        <div class="row">
-          <input id="home-join-input" class="input" autocomplete="off" spellcheck="false" placeholder="https://…/r/AbC123xYz9">
-          <button class="btn secondary small" type="submit">Go</button>
-        </div>
-        <p class="error" id="home-join-error" hidden></p>
-      </form>
-    </div>
+    <form id="open-form" class="open-card" autocomplete="off">
+      <label for="o-pw" class="label">Room password</label>
+      <div class="pw-wrap">
+        <input id="o-pw" class="input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128" placeholder="Type the password to open a room">
+        <button type="button" class="icon-btn ghost" id="o-show" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button>
+      </div>
+      <label for="o-nick" class="label">Your name in the room</label>
+      <input id="o-nick" class="input" maxlength="24">
+      <p class="error" id="o-error" hidden></p>
+      <button class="btn primary" type="submit" id="o-submit">Open room</button>
+    </form>
+    <div class="or-row"><span>or</span></div>
+    <a href="/new" data-nav class="btn secondary">Create a new room</a>
    </div>
    <div class="home-side">
     <div class="features">
@@ -101,7 +102,7 @@
     <div class="field">
       <label for="c-pw" class="label">Room password</label>
       <div class="row">
-        <input id="c-pw" class="input mono accent-border" spellcheck="false" autocapitalize="off" minlength="10" maxlength="128">
+        <input id="c-pw" class="input mono accent-border" spellcheck="false" autocapitalize="off" maxlength="128">
         <button type="button" class="btn secondary small" id="c-gen"><svg class="ic sm"><use href="#i-refresh"/></svg>Generate</button>
       </div>
       <div class="meter"><div class="meter-track"><div class="meter-fill" id="c-meter"></div></div><span id="c-meter-label">Strong</span></div>
@@ -117,44 +118,12 @@
     </fieldset>
 
     <div class="card">
-      <p class="hint">Send the link and password separately. For example, the link by email and the password in person.</p>
+      <p class="hint">The password is the key to this room. Friends open this site and type it, no link needed. Tell them in person or another private way.</p>
       <p class="hint">Max file size: <strong id="c-max">100 MB</strong>. Everything is wiped when the timer ends.</p>
     </div>
 
     <p class="error" id="c-error" hidden></p>
     <button class="btn primary push" type="submit" id="c-submit">Create and enter room</button>
-  </form>
-</section>
-
-<!-- JOIN -->
-<section id="view-join" class="view" hidden>
-  <form class="page" id="join-form" autocomplete="off">
-    <a href="/" data-nav class="icon-btn" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></a>
-    <div class="join-head">
-      <div class="lock-big"><svg class="ic lg"><use href="#i-lock"/></svg></div>
-      <span class="muted small">You have been invited to a room</span>
-      <h1 class="title big">Locked room</h1>
-      <span class="muted small" id="j-expiry">Checking room…</span>
-    </div>
-
-    <div class="field">
-      <label for="j-pw" class="label">Enter room password</label>
-      <div class="pw-wrap">
-        <input id="j-pw" class="input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128">
-        <button type="button" class="icon-btn ghost" id="j-show" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button>
-      </div>
-    </div>
-
-    <div class="field">
-      <label for="j-nick" class="label">Display name in room</label>
-      <input id="j-nick" class="input" maxlength="24">
-      <span class="hint">Random name. Change it if you like, no real name needed.</span>
-    </div>
-
-    <p class="error" id="j-error" hidden></p>
-    <button class="btn primary" type="submit" id="j-submit">Open room</button>
-
-    <p class="hint center push">Your password is never sent to the server. It unlocks the messages inside your browser only. Limit of 5 wrong attempts every 10 minutes.</p>
   </form>
 </section>
 
@@ -171,12 +140,17 @@
       <span class="muted small" id="s-sub"></span>
     </div>
     <div class="side-card">
-      <span class="label">Invite link</span>
+      <span class="label">Invite friends</span>
       <div class="row">
         <code id="s-link"></code>
-        <button type="button" class="icon-btn" id="s-copy" aria-label="Copy link"><svg class="ic"><use href="#i-copy"/></svg></button>
+        <button type="button" class="icon-btn" id="s-copy" aria-label="Copy site address"><svg class="ic"><use href="#i-copy"/></svg></button>
       </div>
-      <p class="hint">Tell your friends the password separately.</p>
+      <div class="row">
+        <code class="pw-mask" id="s-pw">••••••••</code>
+        <button type="button" class="icon-btn" id="s-pw-show" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button>
+        <button type="button" class="icon-btn" id="s-pw-copy" aria-label="Copy password"><svg class="ic"><use href="#i-copy"/></svg></button>
+      </div>
+      <p class="hint">They open the site and type the password. No link needed.</p>
     </div>
     <div class="side-card grow">
       <span class="label">Files in this room <span id="s-count"></span></span>
@@ -197,7 +171,7 @@
     </div>
     <button type="button" class="icon-btn ghost" id="r-menu-btn" aria-label="Room options" aria-expanded="false"><svg class="ic"><use href="#i-more"/></svg></button>
     <div class="menu" id="r-menu" hidden>
-      <button type="button" id="r-share-btn"><svg class="ic sm"><use href="#i-share"/></svg>Share link</button>
+      <button type="button" id="r-share-btn"><svg class="ic sm"><use href="#i-share"/></svg>Invite friends</button>
       <button type="button" id="r-leave"><svg class="ic sm"><use href="#i-out"/></svg>Leave room</button>
       <button type="button" class="danger" id="r-delete"><svg class="ic sm"><use href="#i-trash"/></svg>Delete room now</button>
     </div>
@@ -205,11 +179,16 @@
 
   <div class="share" id="r-share" hidden>
     <div class="row">
-      <code id="r-link"></code>
-      <button type="button" class="icon-btn" id="r-copy" aria-label="Copy link"><svg class="ic"><use href="#i-copy"/></svg></button>
+      <span class="share-k">Site</span><code id="r-link"></code>
+      <button type="button" class="icon-btn" id="r-copy" aria-label="Copy site address"><svg class="ic"><use href="#i-copy"/></svg></button>
       <button type="button" class="icon-btn ghost" id="r-share-close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
     </div>
-    <p class="hint">Send this link to your friends. Tell them the password separately.</p>
+    <div class="row">
+      <span class="share-k">Password</span><code class="pw-mask" id="r-pw">••••••••</code>
+      <button type="button" class="icon-btn" id="r-pw-show" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button>
+      <button type="button" class="icon-btn" id="r-pw-copy" aria-label="Copy password"><svg class="ic"><use href="#i-copy"/></svg></button>
+    </div>
+    <p class="hint">Friends open the site and type the password. No link needed.</p>
   </div>
 
   <div class="messages" id="r-msgs" aria-live="polite">

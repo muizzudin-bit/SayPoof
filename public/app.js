@@ -5,6 +5,8 @@
 
 (() => {
   const ITER = 600000;
+  const MIN_PW = 16;
+  const ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
   const PART_SIZE = 20 * 1024 * 1024;
   const PREVIEW_MAX = 25 * 1024 * 1024;
   const POLL_MS = 3000;
@@ -41,7 +43,7 @@
     polling: false,
     queue: Promise.resolve(),
     justCreated: false,
-    joinInfo: null,
+    password: '',
     ws: null,           // live WebSocket, when connected
     wsLive: false,      // true once the room accepted our token over the socket
     wsRetry: 0,
@@ -52,9 +54,8 @@
 
   // ---------- helpers ----------
   function randomId(n) {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
     const out = [];
-    while (out.length < n) out.push(chars[randInt(chars.length)]);
+    while (out.length < n) out.push(ID_CHARS[randInt(ID_CHARS.length)]);
     return out.join('');
   }
   function randInt(max) {
@@ -140,15 +141,22 @@
   }
 
   // ---------- crypto ----------
-  async function deriveKeys(password, saltB64, iter, roomId) {
+  // The password alone decides the room: PBKDF2 with a fixed site salt gives 80 bytes.
+  // bytes 0-15 -> room ID (sent to the server), 16-47 -> AES key (never leaves), 48-79 -> access token.
+  const ROOM_SALT = enc.encode('saypoof:rooms:v1');
+  async function deriveRoom(password) {
     const base = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
     const bits = new Uint8Array(await crypto.subtle.deriveBits(
-      { name: 'PBKDF2', salt: b64dec(saltB64), iterations: iter, hash: 'SHA-256' }, base, 512));
-    const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
-    const token = b64url(bits.slice(32));
+      { name: 'PBKDF2', salt: ROOM_SALT, iterations: ITER, hash: 'SHA-256' }, base, 640));
+    let n = 0n;
+    for (const b of bits.subarray(0, 16)) n = (n << 8n) | BigInt(b);
+    let id = '';
+    for (let i = 0; i < 10; i++) { id += ID_CHARS[Number(n % 57n)]; n /= 57n; }
+    const key = await crypto.subtle.importKey('raw', bits.slice(16, 48), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    const token = b64url(bits.slice(48, 80));
     const verifier = hex(await crypto.subtle.digest('SHA-256', enc.encode(token)));
     bits.fill(0);
-    return { key, token, verifier, aad: enc.encode('saypoof:' + roomId) };
+    return { id, key, token, verifier, aad: enc.encode('saypoof:' + id) };
   }
   async function encryptJSON(obj, keys = S.keys) {
     const iv = rand(12);
@@ -204,7 +212,7 @@
   }
 
   // ---------- router ----------
-  const VIEWS = ['home', 'create', 'join', 'room', 'gone'];
+  const VIEWS = ['home', 'create', 'room', 'gone'];
   function show(name) {
     for (const v of VIEWS) $('#view-' + v).hidden = v !== name;
     window.scrollTo(0, 0);
@@ -215,14 +223,11 @@
     route();
   }
   function route() {
-    const p = location.pathname;
-    const m = p.match(/^\/r\/([A-Za-z0-9]{10})\/?$/);
-    if (S.room && (!m || m[1] !== S.room.id)) leaveRoom(true);
-    if (p === '/new' || p === '/new/') return showCreate();
-    if (m) {
-      if (S.room && S.room.id === m[1] && S.keys) return enterRoom();
-      return showJoin(m[1]);
-    }
+    const p = location.pathname.replace(/\/+$/, '') || '/';
+    if (S.room && p !== '/room') leaveRoom(true);
+    if (p === '/new') return showCreate();
+    if (p === '/room' && S.room && S.keys) return enterRoom();
+    if (p !== '/') history.replaceState(null, '', '/');
     showHome();
   }
   window.addEventListener('popstate', route);
@@ -234,23 +239,58 @@
     }
   });
 
-  // ---------- home ----------
+  // ---------- home: open a room by password ----------
   function showHome() {
     show('home');
-    $('#home-join').hidden = true;
-    showError('#home-join-error', '');
+    $('#o-pw').value = '';
+    $('#o-pw').type = 'password';
+    if (!$('#o-nick').value) $('#o-nick').value = randomNick();
+    showError('#o-error', '');
+    $('#o-submit').disabled = false;
+    $('#o-submit').textContent = 'Open room';
   }
-  $('#home-join-toggle').addEventListener('click', () => {
-    const f = $('#home-join');
-    f.hidden = !f.hidden;
-    if (!f.hidden) $('#home-join-input').focus();
+  $('#o-show').addEventListener('click', () => {
+    const i = $('#o-pw');
+    i.type = i.type === 'password' ? 'text' : 'password';
+    $('#o-show').setAttribute('aria-label', i.type === 'password' ? 'Show password' : 'Hide password');
   });
-  $('#home-join').addEventListener('submit', (e) => {
+  $('#open-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const v = $('#home-join-input').value.trim();
-    const m = v.match(/(?:\/r\/)?([A-Za-z0-9]{10})\/?$/);
-    if (!m) return showError('#home-join-error', 'That does not look like a room link.');
-    go('/r/' + m[1]);
+    const pw = $('#o-pw').value.trim();
+    if (!pw) return showError('#o-error', 'Type the room password.');
+    const btn = $('#o-submit');
+    btn.disabled = true;
+    btn.textContent = 'Finding your room…';
+    showError('#o-error', '');
+    try {
+      const keys = await deriveRoom(pw);
+      S.keys = keys;
+      const res = await api(`/api/r/${keys.id}/check`);
+      let name = '';
+      if (res.name) {
+        try { name = (await decryptJSON(res.name.iv, res.name.ct, keys)).name; } catch (_) {}
+      }
+      S.room = { id: keys.id, expires: res.expires, name };
+      S.password = pw;
+      S.nick = $('#o-nick').value.trim().slice(0, 24) || randomNick();
+      S.justCreated = false;
+      $('#o-pw').value = '';
+      go('/room');
+    } catch (err) {
+      S.keys = null;
+      btn.disabled = false;
+      btn.textContent = 'Open room';
+      if (err.status === 404 || err.status === 410 || err.status === 401) {
+        const left = err.data.left;
+        showError('#o-error', 'No room matches that password. It may be mistyped, or the room has expired.' +
+          (typeof left === 'number' ? ` ${left} tr${left === 1 ? 'y' : 'ies'} left.` : ''));
+      } else if (err.status === 429) {
+        const mins = Math.ceil((err.data.retryAfter || 600) / 60);
+        showError('#o-error', `Too many wrong passwords. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`);
+      } else {
+        showError('#o-error', 'Could not reach SayPoof. Check your connection.');
+      }
+    }
   });
 
   // ---------- create ----------
@@ -259,15 +299,15 @@
     return `${w()}-${w()}-${String(randInt(10000)).padStart(4, '0')}-${w()}`;
   }
   function updateMeter() {
-    const pw = $('#c-pw').value;
+    const pw = $('#c-pw').value.trim();
     let score = Math.min(60, pw.length * 3);
     if (/[a-z]/.test(pw)) score += 8;
     if (/[A-Z]/.test(pw)) score += 8;
     if (/[0-9]/.test(pw)) score += 12;
     if (/[^A-Za-z0-9]/.test(pw)) score += 12;
     score = Math.min(100, score);
-    const ok = pw.length >= 10;
-    const label = !ok ? 'Too short (min 10)' : score >= 80 ? 'Strong' : score >= 55 ? 'Okay' : 'Weak';
+    const ok = pw.length >= MIN_PW;
+    const label = !ok ? `Too short (min ${MIN_PW})` : score >= 80 ? 'Strong' : score >= 55 ? 'Okay' : 'Weak';
     $('#c-meter').style.width = (ok ? score : Math.min(score, 30)) + '%';
     $('#c-meter-label').textContent = label;
     $('#c-meter').parentElement.parentElement.classList.toggle('weak', !ok || score < 55);
@@ -283,117 +323,41 @@
     $('#c-submit').textContent = 'Create and enter room';
     updateMeter();
   }
-  $('#c-gen').addEventListener('click', () => { $('#c-pw').value = genPassword(); updateMeter(); });
+  $('#c-gen').addEventListener('click', () => { $('#c-pw').value = genPassword(); updateMeter(); showError('#c-error', ''); });
   $('#c-pw').addEventListener('input', updateMeter);
   $('#create-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const pw = $('#c-pw').value;
+    const pw = $('#c-pw').value.trim();
     const name = $('#c-name').value.trim();
     const ttl = (document.querySelector('input[name="ttl"]:checked') || {}).value || '24h';
-    if (pw.length < 10) return showError('#c-error', 'Use a password with at least 10 characters.');
+    if (pw.length < MIN_PW) return showError('#c-error', `The password opens the room on its own, so it needs at least ${MIN_PW} characters. Tap Generate for a strong one.`);
     if (S.cfg.needCode && !$('#c-code').value) return showError('#c-error', 'Enter the access code.');
     showError('#c-error', '');
     const btn = $('#c-submit');
     btn.disabled = true;
     btn.textContent = 'Creating secure room…';
     try {
-      let created = null;
-      for (let attempt = 0; attempt < 3 && !created; attempt++) {
-        const id = randomId(10);
-        const salt = b64enc(rand(16));
-        const keys = await deriveKeys(pw, salt, ITER, id);
-        const nameEnc = name ? await encryptJSON({ name }, keys) : null;
-        try {
-          const res = await api('/api/rooms', {
-            method: 'POST',
-            json: { id, salt, iter: ITER, verifier: keys.verifier, ttl, name: nameEnc, code: $('#c-code').value || undefined },
-          });
-          created = { id, expires: res.expires, name, keys };
-        } catch (err) {
-          if (err.status !== 409) throw err;
-        }
-      }
-      if (!created) throw new Error('could_not_create');
-      S.room = { id: created.id, expires: created.expires, name: created.name };
-      S.keys = created.keys;
-      S.nick = randomNick();
+      const keys = await deriveRoom(pw);
+      const nameEnc = name ? await encryptJSON({ name }, keys) : null;
+      const res = await api('/api/rooms', {
+        method: 'POST',
+        json: { id: keys.id, iter: ITER, verifier: keys.verifier, ttl, name: nameEnc, code: $('#c-code').value || undefined },
+      });
+      S.room = { id: keys.id, expires: res.expires, name };
+      S.keys = keys;
+      S.password = pw;
+      S.nick = $('#o-nick').value.trim().slice(0, 24) || randomNick();
       S.justCreated = true;
       $('#c-code').value = '';
-      go('/r/' + created.id);
+      go('/room');
     } catch (err) {
       btn.disabled = false;
       btn.textContent = 'Create and enter room';
       const msg = err.message === 'bad_code' ? 'Wrong access code.'
+        : err.status === 409 ? 'Another room is already using this password. Tap Generate for a new one.'
         : err.status === 413 ? 'Request too large.'
         : 'Could not create the room. Check your connection and try again.';
       showError('#c-error', msg);
-    }
-  });
-
-  // ---------- join ----------
-  async function showJoin(id) {
-    show('join');
-    S.joinInfo = null;
-    $('#j-pw').value = '';
-    $('#j-pw').type = 'password';
-    $('#j-nick').value = randomNick();
-    $('#j-expiry').textContent = 'Checking room…';
-    showError('#j-error', '');
-    $('#j-submit').disabled = true;
-    $('#j-submit').textContent = 'Open room';
-    try {
-      const info = await api(`/api/r/${id}/info`);
-      S.joinInfo = { id, ...info };
-      $('#j-expiry').textContent = 'Deletes in ' + fmtRemain(info.expires - Date.now());
-      $('#j-submit').disabled = false;
-      $('#j-pw').focus();
-    } catch (err) {
-      if (err.status === 404 || err.status === 410) return show('gone');
-      $('#j-expiry').textContent = 'Could not reach the room. Refresh to try again.';
-    }
-  }
-  $('#j-show').addEventListener('click', () => {
-    const i = $('#j-pw');
-    i.type = i.type === 'password' ? 'text' : 'password';
-    $('#j-show').setAttribute('aria-label', i.type === 'password' ? 'Show password' : 'Hide password');
-  });
-  $('#join-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const info = S.joinInfo;
-    const pw = $('#j-pw').value;
-    if (!info || !pw) return;
-    const btn = $('#j-submit');
-    btn.disabled = true;
-    btn.textContent = 'Unlocking…';
-    showError('#j-error', '');
-    try {
-      const keys = await deriveKeys(pw, info.salt, info.iter, info.id);
-      S.keys = keys;
-      const res = await api(`/api/r/${info.id}/check`);
-      let name = '';
-      if (res.name) {
-        try { name = (await decryptJSON(res.name.iv, res.name.ct, keys)).name; } catch (_) {}
-      }
-      S.room = { id: info.id, expires: res.expires, name };
-      S.nick = $('#j-nick').value.trim().slice(0, 24) || randomNick();
-      S.justCreated = false;
-      $('#j-pw').value = '';
-      enterRoom();
-    } catch (err) {
-      S.keys = null;
-      btn.disabled = false;
-      btn.textContent = 'Open room';
-      if (err.status === 401) {
-        const left = err.data.left;
-        showError('#j-error', 'Wrong password.' + (typeof left === 'number' ? ` ${left} attempt${left === 1 ? '' : 's'} left.` : ''));
-      } else if (err.status === 429) {
-        const mins = Math.ceil((err.data.retryAfter || 600) / 60);
-        showError('#j-error', `Too many wrong attempts. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`);
-      } else if (err.status === 404 || err.status === 410) {
-        show('gone');
-      } else {
-        showError('#j-error', 'Could not open the room. Check your connection.');
-      }
     }
   });
 
@@ -406,9 +370,10 @@
     const box = $('#r-msgs');
     while (box.children.length > 1) box.lastChild.remove();
     $('#r-name').textContent = S.room.name || 'Untitled room';
-    $('#r-link').textContent = `${location.origin}/r/${S.room.id}`;
+    $('#r-link').textContent = location.origin;
+    setPwShown(false);
     $('#s-name').textContent = S.room.name || 'Untitled room';
-    $('#s-link').textContent = `${location.origin}/r/${S.room.id}`;
+    $('#s-link').textContent = location.origin;
     $('#s-files').replaceChildren();
     $('#s-empty').hidden = false;
     $('#s-count').textContent = '';
@@ -438,6 +403,7 @@
     S.rendered.clear();
     S.room = null;
     S.keys = null;
+    S.password = '';
     S.lastSeq = 0;
     closeLightbox();
     const box = $('#r-msgs');
@@ -446,7 +412,7 @@
   }
   function gone() {
     leaveRoom(true);
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', '/');
     show('gone');
   }
   window.addEventListener('pagehide', () => { for (const b of S.blobs.values()) URL.revokeObjectURL(b.url); });
@@ -522,9 +488,8 @@
       if (ev.code === 4004) return gone();
       if (ev.code === 4003) {
         toast('Access lost. Enter the password again.');
-        const id = S.room.id;
         leaveRoom(true);
-        return go('/r/' + id, true);
+        return go('/', true);
       }
       schedule(0);   // fall back to polling until the socket is back
       retryWS();
@@ -568,7 +533,7 @@
       updateSub();
     } catch (err) {
       if (err.status === 404 || err.status === 410) { S.polling = false; return gone(); }
-      if (err.status === 401) { S.polling = false; toast('Access lost. Enter the password again.'); const id = S.room.id; leaveRoom(true); return go('/r/' + id, true); }
+      if (err.status === 401) { S.polling = false; toast('Access lost. Enter the password again.'); leaveRoom(true); return go('/', true); }
     } finally {
       S.polling = false;
     }
@@ -857,10 +822,20 @@
   document.addEventListener('click', (e) => { if (!e.target.closest('#r-menu')) setMenu(false); });
   $('#r-share-btn').addEventListener('click', () => { setMenu(false); $('#r-share').hidden = false; });
   $('#r-share-close').addEventListener('click', () => { $('#r-share').hidden = true; });
-  async function copyLink() {
-    try { await navigator.clipboard.writeText($('#r-link').textContent); toast('Link copied.'); }
-    catch (_) { toast('Copy failed. Select the link and copy it manually.'); }
+  async function copyText(text, done) {
+    try { await navigator.clipboard.writeText(text); toast(done); }
+    catch (_) { toast('Copy failed. Select it and copy it manually.'); }
   }
+  const copyLink = () => copyText(location.origin, 'Site address copied.');
+  const copyPw = () => copyText(S.password, 'Password copied. Clear your clipboard on shared computers.');
+  let pwShown = false;
+  function setPwShown(on) {
+    pwShown = on;
+    for (const id of ['#r-pw', '#s-pw']) $(id).textContent = on ? S.password : '••••••••';
+    for (const id of ['#r-pw-show', '#s-pw-show']) $(id).setAttribute('aria-label', on ? 'Hide password' : 'Show password');
+  }
+  for (const id of ['#r-pw-show', '#s-pw-show']) $(id).addEventListener('click', () => setPwShown(!pwShown));
+  for (const id of ['#r-pw-copy', '#s-pw-copy']) $(id).addEventListener('click', copyPw);
   $('#r-copy').addEventListener('click', copyLink);
   $('#s-copy').addEventListener('click', copyLink);
   $('#r-leave').addEventListener('click', () => leaveRoom(false));

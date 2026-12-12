@@ -14,6 +14,7 @@ const MAX_MSGS = 5000;
 const MAX_JSON = 64 * 1024;
 const FAIL_LIMIT = 5;
 const FAIL_WINDOW = 10 * 60_000;
+const LOOKUP_LIMIT = 10; // wrong passwords per IP per 10 minutes on the home page
 const ITER_MIN = 100_000;
 const ITER_MAX = 2_000_000;
 
@@ -97,6 +98,23 @@ export default {
       if (!m) return json({ error: "not_found" }, 404);
       const [, id, rest] = m;
       const stub = env.ROOMS.get(env.ROOMS.idFromName(id));
+
+      // Opening a room by password: a wrong password points at a room that does not exist,
+      // so wrong guesses are counted per IP in a small limiter object.
+      if (rest === "/check" && req.method === "GET") {
+        const ip = req.headers.get("CF-Connecting-IP") || "local";
+        const lim = env.ROOMS.get(env.ROOMS.idFromName("limit:" + ip));
+        const lh = { "X-IP": ip };
+        const lr = await lim.fetch("https://room/limit/check", { headers: lh });
+        if (lr.status === 429) return lr;
+        const res = await stub.fetch(new Request(`https://room/${id}${rest}`, req));
+        if (res.status === 404 || res.status === 401 || res.status === 410) {
+          const mr = await lim.fetch("https://room/limit/miss", { method: "POST", headers: lh });
+          const { left } = await mr.json();
+          return json({ error: "not_found", left }, 404);
+        }
+        return res;
+      }
       return stub.fetch(new Request(`https://room/${id}${rest}${url.search}`, req));
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
@@ -153,6 +171,12 @@ export class Room extends DurableObject {
     const route = "/" + parts.slice(1).join("/");
     const method = req.method;
 
+    if (id === "limit") {
+      const ip = req.headers.get("X-IP") || "unknown";
+      if (route === "/check") { this.checkLimit(ip, LOOKUP_LIMIT); return json({ ok: true }); }
+      if (route === "/miss") return json({ left: this.recordFail(ip, LOOKUP_LIMIT) });
+      return json({ error: "not_found" }, 404);
+    }
     if (route === "/init" && method === "POST") return this.init(id, await readJson(req));
 
     const expires = Number(this.getMeta("expires") || 0);
@@ -162,9 +186,6 @@ export class Room extends DurableObject {
       return json({ error: "expired" }, 410);
     }
 
-    if (route === "/info" && method === "GET") {
-      return json({ salt: this.getMeta("salt"), iter: Number(this.getMeta("iter")), expires });
-    }
 
     // WebSocket: the browser authenticates with its first message (browsers cannot set headers on WebSockets).
     if (route === "/ws" && method === "GET") {
@@ -213,7 +234,6 @@ export class Room extends DurableObject {
     const ttl = TTLS[body.ttl];
     const iter = Number(body.iter);
     if (!ttl) return json({ error: "bad_ttl" }, 400);
-    if (!isB64(body.salt, 64)) return json({ error: "bad_salt" }, 400);
     if (typeof body.verifier !== "string" || !/^[0-9a-f]{64}$/.test(body.verifier)) return json({ error: "bad_verifier" }, 400);
     if (!Number.isInteger(iter) || iter < ITER_MIN || iter > ITER_MAX) return json({ error: "bad_iter" }, 400);
     let name = null;
@@ -223,7 +243,6 @@ export class Room extends DurableObject {
     }
     const expires = Date.now() + ttl;
     this.setMeta("id", id);
-    this.setMeta("salt", body.salt);
     this.setMeta("iter", iter);
     this.setMeta("verifier", body.verifier);
     this.setMeta("expires", expires);
@@ -239,7 +258,7 @@ export class Room extends DurableObject {
     return sameString(await sha256hex(token), this.getMeta("verifier") || "");
   }
 
-  checkLimit(ip) {
+  checkLimit(ip, limit = FAIL_LIMIT) {
     const rows = this.sql.exec("SELECT n, first FROM fails WHERE ip = ?", ip).toArray();
     if (!rows.length) return;
     const { n, first } = rows[0];
@@ -247,12 +266,12 @@ export class Room extends DurableObject {
       this.sql.exec("DELETE FROM fails WHERE ip = ?", ip);
       return;
     }
-    if (n >= FAIL_LIMIT) {
+    if (n >= limit) {
       throw new HttpError(429, "too_many_attempts", { retryAfter: Math.ceil((first + FAIL_WINDOW - Date.now()) / 1000) });
     }
   }
 
-  recordFail(ip) {
+  recordFail(ip, limit = FAIL_LIMIT) {
     const now = Date.now();
     const rows = this.sql.exec("SELECT n, first FROM fails WHERE ip = ?", ip).toArray();
     let n = 1;
@@ -262,7 +281,7 @@ export class Room extends DurableObject {
     } else {
       this.sql.exec("INSERT OR REPLACE INTO fails (ip, n, first) VALUES (?, ?, ?)", ip, 1, now);
     }
-    return Math.max(0, FAIL_LIMIT - n);
+    return Math.max(0, limit - n);
   }
 
   online(exclude) {
